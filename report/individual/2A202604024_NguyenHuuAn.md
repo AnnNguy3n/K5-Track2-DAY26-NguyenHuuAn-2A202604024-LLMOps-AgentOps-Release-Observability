@@ -6,7 +6,7 @@
 - MSSV (trùng `student.yaml`): `2A202604024`
 - Email:
 - Link repository: [Bài lab Day26 trên GitHub](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability)
-- Dataset version: `ds-4a8a33571c` (bộ `main`, kiểm tra bằng `select_for_student` ở CP0)
+- Dataset version: `ds-4a8a33571c` (bộ `main`, 20 ticket trong [report v1](../../submission/reports/eval-v1-417e8368.json))
 - Hệ điều hành / Python: macOS 15.8.3, Python 3.12.16 trong `.venv`
 
 ### CP0. Kiểm tra ban đầu
@@ -45,11 +45,41 @@ Chương trình in `Scored trace_id: af80b2695c500b37b3ba11d5dc47c4a9`. Em đố
 
 ## 3. CP2. Release unit và baseline
 
-- Digest của v1:
-- Trường nào nằm trong digest, trường nào không, vì sao:
-- Metric baseline v1 (score và từng field, json_valid, tool_error, p95, cost):
-- Field yếu nhất và 2 trace minh họa (trace id + ticket id + output sai ở đâu):
-- Điều gì xảy ra khi sửa `v1.yaml` sau khi đã đăng ký, và vì sao như vậy là đúng:
+### Digest và version của v1
+
+Sau khi chạy `python src/run.py init`, em kiểm tra [registry](../../release/registry.json) và thấy nhãn `production` trỏ tới v1 với digest `sha256:417e8368e80dc27a`.
+
+Em đưa `model`, `params`, `prompt` và `tools` vào digest vì các trường này quyết định mô hình được gọi, cách sinh câu trả lời, hướng dẫn phân loại và cách tra cứu đơn hàng. Em bỏ qua `name`, `description` và `commit_message` vì đổi tên hoặc sửa lời mô tả không làm thay đổi cách xử lý ticket.
+
+Trong [compute_digest](../../src/lab/bundle.py), em chỉ lấy những trường có mặt, sắp xếp các khóa JSON ở cả cấp ngoài và cấp lồng nhau, rồi lấy 16 ký tự hex đầu của SHA-256. Nhờ vậy, đổi thứ tự viết các khóa trong YAML vẫn cho cùng digest.
+
+Em thử đổi `temperature` từ `0.2` lên `0.3` trong một bản sao tạm có cùng registry. Khi em chạy lại `eval --label production`, [CLI dừng với mã 1](../../submission/evidence/cp2-digest-mismatch.txt) vì digest mới là `sha256:f749318531a3be89`. Nếu cho phép ghi đè v1, lúc rollback em có thể lấy nhầm cấu hình đã sửa dù vẫn chọn đúng số phiên bản. Vì vậy, em cần đăng ký cấu hình mới thành phiên bản riêng và chỉ dời nhãn `production` khi phát hành.
+
+### Kết quả baseline
+
+Em chạy `python src/run.py eval --label production` trên bộ `ds-4a8a33571c`. [Report của lần chạy `eval-main-2ad969d1`](../../submission/reports/eval-v1-417e8368.json) có đủ 20 ticket đã chấm. Khi [lọc theo version `v1-417e8368` trên Langfuse](../../submission/evidence/cp2-langfuse-filter-v1.png), em thấy 20 trace tương ứng.
+
+| Chỉ số | Kết quả v1 |
+|---|---:|
+| Score trung bình của ba trường | 78,33% (47/60) |
+| `category` | 90% (18/20) |
+| `priority` | 75% (15/20) |
+| `escalate` | 70% (14/20) |
+| JSON hợp lệ | 100% (20/20) |
+| Lỗi khi tra cứu đơn hàng | 0% (0/9) |
+| Độ trễ p95 mô phỏng | 1.070,8 ms |
+| Chi phí trung bình mỗi ticket | 0,000064 USD |
+
+### Hai trường hợp sai ở `escalate`
+
+Khi so đầu ra với [nhãn chuẩn](../../data/tickets.jsonl), em thấy `escalate` có độ chính xác thấp nhất. Trong 6 ticket sai, v1 bỏ sót 2 trường hợp cần chuyển cấp và chuyển cấp thừa 4 trường hợp. Em chọn hai đơn giao trễ vì ở cả hai đơn, v1 đều xác định đúng loại sự cố và mức ưu tiên.
+
+| Ticket và ảnh trace | Đầu ra của v1 | Đối chiếu với nhãn chuẩn |
+|---|---|---|
+| T046 · [`6ad62b86a21dce352fcca6e0f8168f21`](../../submission/evidence/cp2-trace-T046.png) | `giao_tre`, `P1`, `escalate=false` | Khách doanh nghiệp VIP báo đơn trễ 7 ngày. Nhãn chuẩn là `true`, nên v1 bỏ sót yêu cầu chuyển cấp. |
+| T056 · [`2c1d82c65105094303743a71fdaecaee`](../../submission/evidence/cp2-trace-T056.png) | `giao_tre`, `P2`, `escalate=true` | Đơn trễ 3 ngày. Nhãn chuẩn là `false`, nên v1 chuyển cấp thừa. |
+
+[Prompt v1](../../release/bundles/v1.yaml) chỉ nêu hai giá trị `true` và `false` của `escalate`. Em sẽ thử bổ sung điều kiện chuyển cấp ở v2 và kiểm tra lại cả hai chiều sai trên cùng bộ ticket.
 
 ## 4. CP3. Eval gate
 
@@ -104,6 +134,6 @@ Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [�
 
 ## 10. Tài liệu tham khảo
 
-- Em dùng [hướng dẫn checkpoint](../../CHECKPOINTS.md), [quy định làm bài](../../RULES.md), [rubric](../../RUBRIC.md) và [hướng dẫn nộp bài](../../SUBMISSION.md) trong repo.
 - Ở CP0, em dùng OpenAI Codex để rà soát repo, lập kế hoạch.
-- Ở CP1, em đối chiếu với mã nguồn `Runner.run()` trong `google-adk 2.16.1`. Em dùng OpenAI Codex để gợi ý code và xử lý lỗi giới hạn lượt gọi.
+- Ở CP1, em dùng OpenAI Codex để gợi ý code và xử lý lỗi giới hạn lượt gọi.
+- Ở CP2, em dùng OpenAI Codex để gợi ý viết hàm digest và test.
