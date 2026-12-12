@@ -119,17 +119,39 @@ Khi đối chiếu từng ticket, em thấy bản thử sai thêm `priority` ở
 
 ## 5. CP4. Candidate và phát hành
 
-- Bạn sửa gì trong `v2.yaml`, nhắm vào điểm yếu nào ở CP2:
-- Metric v1 → v2 (bảng):
+### Từ bản thử A đến candidate v2
 
-| Metric | v1 | v2 |
-|---|---|---|
-| score | | |
-| category / priority / escalate | | |
-| p95 latency | | |
-| cost / item | | |
+Ở CP2, v1 xếp đúng T046 vào P1 và T056 vào P2 nhưng lại bỏ sót T046 và chuyển cấp thừa T056. Khi xem [nhãn chuẩn của 60 ticket](../../data/tickets.jsonl), em thấy cả 18 ticket P1 đều cần chuyển cấp, còn 42 ticket P2 và P3 đều có `escalate=false`.
 
-- Đánh đổi cost/latency so với giới hạn trong policy:
+Để đo riêng tác động của điều kiện chuyển cấp, em giữ [phương án A](../../scratch/v2-escalate.yaml) trong `scratch/`. So với v1, prompt của A chỉ thêm một câu.
+
+> Đặt escalate là true khi priority là P1, còn lại đặt false.
+
+Ở bản A, `priority` vẫn sai 5 ticket. Em chọn [phương án D làm v2](../../release/bundles/v2.yaml), giữ câu trên và thêm quy tắc cho P1, P2, P3 cùng một ví dụ đơn giao trễ 3 ngày. Cả ba bản đều dùng `logix-mini`, cùng tham số và tool `lookup_order`.
+
+### Kiểm tra trước khi phát hành
+
+Em chạy `eval` cho A và D trên cùng 20 ticket của bộ `ds-4a8a33571c`, rồi so từng report với baseline ở CP2. Cả hai đều PASS. Khi chạy `python src/run.py ci --candidate release/bundles/v2.yaml` trên máy, em cũng thấy v2 (`sha256:4ea9d76f7d0b4d18`) đạt cả 5 điều kiện của `gate-v1`.
+
+| Chỉ số | [v1](../../submission/reports/eval-v1-417e8368.json) | [Bản thử A](../../submission/reports/eval-v2-escalate-c9ec3a1b.json) | [v2 (D)](../../submission/reports/eval-v2-4ea9d76f-candidate.json) |
+|---|---:|---:|---:|
+| Score | 78,33% (47/60) | 85% (51/60) | 91,67% (55/60) |
+| `category` | 18/20 | 18/20 | 18/20 |
+| `priority` | 15/20 | 15/20 | 19/20 |
+| `escalate` | 14/20 | 18/20 | 18/20 |
+| JSON hợp lệ | 100% | 100% | 100% |
+| Lỗi tra cứu | 0/9 | 0/9 | 0/9 |
+| Độ trễ p95 mô phỏng | 1.070,8 ms | 1.078,8 ms | 1.103,6 ms |
+| Chi phí mỗi ticket | 0,000064 USD | 0,000067 USD | 0,000076 USD |
+
+Từ v1 sang A, chỉ có 4 giá trị `escalate` thay đổi. A chuyển cấp đúng T019 và T046, đồng thời bỏ hai lần chuyển cấp thừa ở T004 và T056. Từ A sang D, em thấy `priority` đúng thêm ở T048, T050, T052 và T055. Vì em thêm cả quy tắc ưu tiên và ví dụ trong cùng một lần, riêng phép so sánh A với D chưa tách được tác động của từng phần.
+
+V2 vẫn sai `category` ở T015 và T047, chuyển cấp thừa T008 và T024. Ở T019, v2 trả về `priority=P2` và `escalate=true` dù nhãn chuẩn là P1 và `true`. [Mock LLM](../../src/lab/mock_llm.py) mô phỏng hai trường này riêng nên kết quả có thể mâu thuẫn với điều kiện trong prompt.
+
+So với v1, v2 phân loại đúng thêm 8 trường trên 60 trường được chấm. Đổi lại, p95 tăng 32,8 ms (3,06%) và chi phí mỗi ticket tăng 0,000012 USD (18,75%). Cả hai mức tăng đều nằm trong giới hạn tương ứng là 30% và 100% của [policy](../../release/policy.yaml).
+
+### Phát hành
+
 - Release `paused` (judge-timeout) và `promoted`: release id, đường dẫn evidence:
 - Link PR có check `eval-gate` xanh:
 - So sánh trace v1 và v2 trên cùng một ticket (trace id):
@@ -167,3 +189,4 @@ Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [�
 - Ở CP1, em dùng OpenAI Codex để gợi ý code và xử lý lỗi giới hạn lượt gọi.
 - Ở CP2, em dùng OpenAI Codex để gợi ý viết hàm digest và test.
 - Ở CP3, em dùng OpenAI Codex để gợi ý viết gate và test.
+- Ở CP4, em dùng OpenAI Codex để gợi ý code và test cùng các phương án prompt.
