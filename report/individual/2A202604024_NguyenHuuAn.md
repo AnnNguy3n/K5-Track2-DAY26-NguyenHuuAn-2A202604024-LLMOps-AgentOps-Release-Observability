@@ -152,9 +152,34 @@ So với v1, v2 phân loại đúng thêm 8 trường trên 60 trường đượ
 
 ### Phát hành
 
-- Release `paused` (judge-timeout) và `promoted`: release id, đường dẫn evidence:
-- Link PR có check `eval-gate` xanh:
-- So sánh trace v1 và v2 trên cùng một ticket (trace id):
+Sau khi em mở lại [PR #1](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/pull/1), [workflow `eval-gate`](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/actions/runs/48988606051) chạy trên commit `e2ca6f4`. [Ảnh PR](../../submission/evidence/cp4-pr-green.png) cho thấy check `eval-gate / gate` đã đạt sau 9 giây.
+
+Em chạy hai lệnh sau với cùng file `v2.yaml`.
+
+```bash
+python src/run.py release --candidate release/bundles/v2.yaml --judge-timeout 0.3
+python src/run.py release --candidate release/bundles/v2.yaml
+```
+
+| Giờ ngày 12/12/2026 (GMT+7) | Release ID | Kết quả | Report |
+|---|---|---|---|
+| 22:00:44 | `rel-b2da15754b` | `INCONCLUSIVE`, `paused` | [Baseline](../../submission/reports/rel-b2da15754b-baseline.json), [candidate](../../submission/reports/rel-b2da15754b-candidate.json), [gate](../../submission/reports/rel-b2da15754b-gate.json) |
+| 22:01:08 | `rel-2242c217e3` | `PASS`, `promoted` | [Baseline](../../submission/reports/rel-2242c217e3-baseline.json), [candidate](../../submission/reports/rel-2242c217e3-candidate.json), [gate](../../submission/reports/rel-2242c217e3-gate.json) |
+
+Lần đầu, cả hai bản đều có 20 ticket nhưng mỗi bản mới chấm được 14 ticket. Dù candidate đạt 92,86% trên phần đã chấm, độ phủ 70% vẫn thấp hơn mức 90% mà policy yêu cầu. [Registry](../../release/registry.json) đã có v2 nhưng `production` vẫn trỏ đến v1.
+
+Lần sau, cả hai bản đều được chấm đủ 20 ticket. V2 đạt 91,67% và qua cả 5 kiểm tra. Trong [audit log](../../release/audit_log.jsonl), hai dòng đều có `candidate_version=2` và cùng digest. Chỉ ở lần thứ hai, `production_version_after` mới đổi từ 1 sang 2.
+
+### So sánh T046 trên Langfuse
+
+Trong lần phát hành, trace của candidate mang version `cand-4ea9d76f`. Sau khi dời nhãn, em chạy `python src/run.py eval --label production --out submission/reports/eval-v2-4ea9d76f-production.json` để kiểm tra [bản đang chạy](../../submission/reports/eval-v2-4ea9d76f-production.json). Em so T046 của lần này với T046 trong baseline của `rel-2242c217e3`.
+
+| Version và ảnh metadata | Trace ID và ảnh đầu ra | `escalate` | `field_accuracy` |
+|---|---|---|---:|
+| [`v1-417e8368`](../../submission/evidence/cp4-trace-T046-v1-metadata.png) | [`2eb6a0cb0712b145bdf7343c016dfe21`](../../submission/evidence/cp4-trace-T046-v1.png) | `false` | 0,67 |
+| [`v2-4ea9d76f`](../../submission/evidence/cp4-trace-T046-v2-metadata.png) | [`5e0f1ea31fc630e0a88018223338490d`](../../submission/evidence/cp4-trace-T046-v2.png) | `true` | 1,00 |
+
+Cả hai bản đều gọi `lookup_order` và phân loại đơn trễ 7 ngày của khách VIP là `giao_tre`, `P1`. V2 chuyển cấp đúng ticket mà v1 bỏ sót ở CP2, nên cả ba trường đều khớp nhãn chuẩn.
 
 ## 6. CP5. Báo cáo sự cố hotfix
 
