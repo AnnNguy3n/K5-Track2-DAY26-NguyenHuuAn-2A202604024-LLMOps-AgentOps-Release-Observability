@@ -1,24 +1,28 @@
-# Báo cáo cá nhân · Day26 Release gate — HoVaTen-MSSV
-
-Đổi tên file theo quy tắc `MSSV_HoTen.md`, ví dụ `20241234_NguyenVanAn.md`.
-
-> Mọi nhận định phải dẫn bằng chứng của chính bạn: trace id, version/digest, metric trong report, dòng audit. Không đưa key hay dữ liệu cá nhân thật vào báo cáo.
+# Báo cáo cá nhân Day26 Release gate (NguyenHuuAn-2A202604024)
 
 ## 1. Thông tin
 
-- Họ tên:
-- MSSV (trùng `student.yaml`):
+- Họ tên: Nguyen Huu An
+- MSSV (trùng `student.yaml`): `2A202604024`
 - Email:
-- Link repository:
-- Dataset version (in ra khi chạy `eval`):
-- Hệ điều hành / Python:
+- Link repository: [Bài lab Day26 trên GitHub](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability)
+- Dataset version: `ds-4a8a33571c` (bộ `main`, kiểm tra bằng `select_for_student` ở CP0)
+- Hệ điều hành / Python: macOS 15.8.3, Python 3.12.16 trong `.venv`
 
-## 2. CP1 — Trace agent ADK
+### CP0. Kiểm tra ban đầu
+
+Với MSSV `2A202604024`, hai lần gọi `select_for_student` đều trả về cùng 20 ticket, trong đó có 9 ticket cần tra cứu đơn hàng. MSSV cũng quyết định lỗi mà `make-fault` sẽ tạo ở CP5. Vì vậy, khi chạy lại bài, em cần giữ nguyên MSSV để đối chiếu đúng bộ ticket và tình huống lỗi.
+
+Trong [mock_llm.py](../../src/lab/mock_llm.py), hàm `_u` dùng mã ticket và tên phép thử để tạo hạt giống cố định. Khi giữ nguyên bundle và bộ ticket, em có thể chạy lại để kiểm tra các metric dù mỗi lần chạy có `run_id` riêng.
+
+Lệnh `python src/run.py status` trả về `Chưa có production`. Lần chạy `pytest -q` ban đầu có 9 test thất bại. Cả ba hàm `compute_digest`, `decide` và `decide_and_record` đều chưa được cài đặt nên mỗi hàm làm 3 test báo `NotImplementedError`.
+
+## 2. CP1. Trace agent ADK
 
 - Trace Example 1 (span tool), Example 2 (tên/tag/metadata), Example 3 (span từng agent), Example 4 (score), mỗi trace ghi trace id + ảnh hoặc link:
 - Vì sao Example 2 phải dùng `run_async()`:
 
-## 3. CP2 — Release unit và baseline
+## 3. CP2. Release unit và baseline
 
 - Digest của v1:
 - Trường nào nằm trong digest, trường nào không, vì sao:
@@ -26,14 +30,14 @@
 - Field yếu nhất và 2 trace minh họa (trace id + ticket id + output sai ở đâu):
 - Điều gì xảy ra khi sửa `v1.yaml` sau khi đã đăng ký, và vì sao như vậy là đúng:
 
-## 4. CP3 — Eval gate
+## 4. CP3. Eval gate
 
 - Lần INCONCLUSIVE: lệnh, kết quả, lý do:
 - Lần thử với bundle `scratch/`: lệnh, kết quả, check nào hỏng/đạt:
 - INCONCLUSIVE khác FAIL thế nào, vì sao không được coi là PASS:
 - Vì sao `score_drop` so với baseline:
 
-## 5. CP4 — Candidate và phát hành
+## 5. CP4. Candidate và phát hành
 
 - Bạn sửa gì trong `v2.yaml`, nhắm vào điểm yếu nào ở CP2:
 - Metric v1 → v2 (bảng):
@@ -50,7 +54,7 @@
 - Link PR có check `eval-gate` xanh:
 - So sánh trace v1 và v2 trên cùng một ticket (trace id):
 
-## 6. CP5 — Báo cáo sự cố hotfix
+## 6. CP5. Báo cáo sự cố hotfix
 
 - **Timeline** (giờ, sự kiện, release id): hotfix → gate chặn → override → phát hiện regression → rollback:
 - **Thay đổi trong hotfix** (`diff` với v2):
@@ -63,8 +67,8 @@
 
 ## 7. Bonus (bỏ trống nếu không làm)
 
-- B1 — Canary: test bạn tự viết kiểm tra điều gì; vì sao hash ổn định theo session_id vẫn chưa đủ:
-- B2 — Drift: PSI, mức cảnh báo, metric production trên dữ liệu cao điểm thay đổi thế nào, ngưỡng cảnh báo đề xuất:
+- B1. Canary: test bạn tự viết kiểm tra điều gì; vì sao hash ổn định theo session_id vẫn chưa đủ:
+- B2. Drift: PSI, mức cảnh báo, metric production trên dữ liệu cao điểm thay đổi thế nào, ngưỡng cảnh báo đề xuất:
 
 ## 8. Khó khăn và cách xử lý
 
@@ -77,5 +81,5 @@
 
 ## 10. Tài liệu tham khảo
 
-- Tài liệu đã dùng:
-- Công cụ AI đã dùng, dùng cho phần nào:
+- Em dùng [hướng dẫn checkpoint](../../CHECKPOINTS.md), [quy định làm bài](../../RULES.md), [rubric](../../RUBRIC.md) và [hướng dẫn nộp bài](../../SUBMISSION.md) trong repo.
+- Ở CP0, em dùng OpenAI Codex để rà soát repo, lập kế hoạch.
