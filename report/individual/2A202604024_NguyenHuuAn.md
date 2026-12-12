@@ -17,6 +17,10 @@ Trong [mock_llm.py](../../src/lab/mock_llm.py), hàm `_u` dùng mã ticket và t
 
 Lệnh `python src/run.py status` trả về `Chưa có production`. Lần chạy `pytest -q` ban đầu có 9 test thất bại. Cả ba hàm `compute_digest`, `decide` và `decide_and_record` đều chưa được cài đặt nên mỗi hàm làm 3 test báo `NotImplementedError`.
 
+### CP0. Kiểm tra kết nối
+
+Lúc 21:03 ngày 12/12/2026 (GMT+7), em kiểm tra kết nối bằng các khóa trong `.env`. Hàm `auth_check()` của Langfuse trả về `True`. Khi em gọi `models.get` cho `gemini-3.5-flash`, Gemini trả về thông tin mô hình và liệt kê `generateContent` trong các thao tác được hỗ trợ. Ở bước này em chưa gửi yêu cầu sinh nội dung hay ghi trace.
+
 ## 2. CP1. Trace agent ADK
 
 - Trace Example 1 (span tool), Example 2 (tên/tag/metadata), Example 3 (span từng agent), Example 4 (score), mỗi trace ghi trace id + ảnh hoặc link:
