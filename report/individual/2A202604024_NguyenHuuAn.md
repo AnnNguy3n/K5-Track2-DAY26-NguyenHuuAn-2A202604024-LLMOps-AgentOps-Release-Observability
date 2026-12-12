@@ -23,8 +23,25 @@ Lúc 21:03 ngày 12/12/2026 (GMT+7), em kiểm tra kết nối bằng các khóa
 
 ## 2. CP1. Trace agent ADK
 
-- Trace Example 1 (span tool), Example 2 (tên/tag/metadata), Example 3 (span từng agent), Example 4 (score), mỗi trace ghi trace id + ảnh hoặc link:
-- Vì sao Example 2 phải dùng `run_async()`:
+### Example 1. Kiểm tra lời chào
+
+Trong [ảnh trace `c5add8690ca2346bf01e0061c5dd993b`](../../submission/evidence/cp1-trace-example1.png), em thấy `say_hello` nằm giữa hai lần gọi `call_llm`. Tool trả về lời chào “Hello Langfuse” và câu trả lời cuối của `hello_agent` khớp với lời chào đó.
+
+### Example 2. Vì sao em dùng `run_async()`
+
+Ở [ảnh trace `aca0b1bcda914aa136b145a298692ffc`](../../submission/evidence/cp1-trace-named.png), em thấy tên trace `hello-agent-request`, hai tag `google-adk`, `cookbook` và metadata `example = named-trace`. Khi đối chiếu qua API Langfuse, em thấy cả 5 span đều nhận được các thuộc tính này, kể cả span `say_hello`.
+
+Em đặt vòng lặp `async for` trong khối `propagate_attributes` để khi `run_async()` tạo các span, ngữ cảnh OpenTelemetry chứa những thuộc tính trên vẫn còn hiệu lực. Khi dùng `run()`, ADK chạy tác vụ trong một luồng khác. Nếu luồng mới không nhận ngữ cảnh từ luồng gọi thì các span có thể mất tên trace, tag và metadata. Trong bản `google-adk 2.16.1` em dùng, `Runner.run()` đã gọi `contextvars.copy_context()` để chuyển ngữ cảnh. Vì vậy, em dùng `run_async()` theo yêu cầu của bài để giữ ngữ cảnh trực tiếp, không phụ thuộc vào cách từng phiên bản ADK chuyển ngữ cảnh giữa các luồng.
+
+### Example 3. Truyền kết quả từ researcher sang writer
+
+Trong trace `research-pipeline` có ID `fd94e70c3aa1b8e40c5ab2d52de4e043`, em thấy hai agent chạy lần lượt. Lượt gọi mô hình của [researcher](../../submission/evidence/cp1-trace-researcher.png) dùng 407 token và lượt gọi của [writer](../../submission/evidence/cp1-trace-pipeline.png) dùng 961 token theo tổng số token Langfuse ghi nhận.
+
+Em đặt `output_key="research_facts"` để lưu hai ý của `researcher` vào session. Trong phần System của `writer`, chỗ `{research_facts}` đã được thay bằng hai ý đó. Câu tóm tắt giữ lại cả chức năng theo dõi ứng dụng LLM lẫn việc quản lý prompt, đánh giá đầu ra và theo dõi chi phí, độ trễ.
+
+### Example 4. Gắn điểm phản hồi
+
+Chương trình in `Scored trace_id: af80b2695c500b37b3ba11d5dc47c4a9`. Em đối chiếu ID này với [tab Scores của adk-request](../../submission/evidence/cp1-trace-score.png) và trường `subject.id` trong kết quả API. Cả ba đều trùng nhau. Điểm `user-feedback` có kiểu `NUMERIC`, giá trị `1` và nhận xét “The answer was helpful.” Em dùng cùng một ID khi mở span `adk-request` và khi gọi `create_score` sau khi agent trả lời.
 
 ## 3. CP2. Release unit và baseline
 
@@ -76,7 +93,9 @@ Lúc 21:03 ngày 12/12/2026 (GMT+7), em kiểm tra kết nối bằng các khóa
 
 ## 8. Khó khăn và cách xử lý
 
-- Lỗi đã gặp (log đã che key), nguyên nhân, cách xử lý:
+Lúc 21:05:56 ngày 12/12/2026 (GMT+7), Gemini trả về `429 RESOURCE_EXHAUSTED` khi Example 4 bắt đầu gọi mô hình. [Log của span bị lỗi](../../submission/evidence/cp1-gemini-429.txt) ghi giới hạn 5 yêu cầu mỗi phút. Hai ví dụ đầu mỗi ví dụ gọi mô hình hai lần, còn pipeline gọi thêm hai lần. Khi chạy lại, em tạm dừng 65 giây trước Example 3 để giãn các lượt gọi. Lần này cả bốn ví dụ chạy hết và Langfuse nhận được điểm lúc 21:12:30. Khoảng nghỉ chỉ áp dụng cho lần chạy lại, nên khi chạy liên tục vẫn có thể gặp lỗi 429.
+
+Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [ảnh lượt gọi của writer](../../submission/evidence/cp1-trace-pipeline.png), trường `model` ở phần Additional Input ghi `gemini-3.5-flash`, còn phiên bản trong phản hồi là `gemini-3.6-flash`.
 
 ## 9. Tự đánh giá
 
@@ -87,3 +106,4 @@ Lúc 21:03 ngày 12/12/2026 (GMT+7), em kiểm tra kết nối bằng các khóa
 
 - Em dùng [hướng dẫn checkpoint](../../CHECKPOINTS.md), [quy định làm bài](../../RULES.md), [rubric](../../RUBRIC.md) và [hướng dẫn nộp bài](../../SUBMISSION.md) trong repo.
 - Ở CP0, em dùng OpenAI Codex để rà soát repo, lập kế hoạch.
+- Ở CP1, em đối chiếu với mã nguồn `Runner.run()` trong `google-adk 2.16.1`. Em dùng OpenAI Codex để gợi ý code và xử lý lỗi giới hạn lượt gọi.
