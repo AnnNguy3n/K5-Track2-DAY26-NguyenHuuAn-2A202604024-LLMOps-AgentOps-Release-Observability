@@ -18,6 +18,15 @@
       "commit_message": "v2 chỉ chuyển cấp P1, bổ sung quy tắc ưu tiên và ví dụ giao trễ",
       "created_at": "2026-12-12T15:00:44+00:00",
       "langfuse_version": 2
+    },
+    {
+      "version": 3,
+      "digest": "sha256:977f99771a7e258d",
+      "bundle_path": "release/bundles/v3-hotfix.yaml",
+      "model": "logix-pro",
+      "commit_message": "Nâng model để tăng chất lượng phân loại",
+      "created_at": "2026-12-12T15:36:20+00:00",
+      "langfuse_version": 3
     }
   ],
   "labels": {

@@ -183,14 +183,43 @@ Cả hai bản đều gọi `lookup_order` và phân loại đơn trễ 7 ngày 
 
 ## 6. CP5. Báo cáo sự cố hotfix
 
-- **Timeline** (giờ, sự kiện, release id): hotfix → gate chặn → override → phát hiện regression → rollback:
-- **Thay đổi trong hotfix** (`diff` với v2):
-- **Nguyên nhân gốc** và chuỗi bằng chứng: trường bị đổi → biểu hiện trong trace (≥ 2 trace id) → check gate hỏng (giá trị so với ngưỡng):
-- **Nếu policy chỉ có ngưỡng tuyệt đối**, lỗi này có bị bắt không? (dẫn số):
+### Diễn biến
+
+| Thời điểm (GMT+7) | Sự kiện | Release ID |
+|---|---|---|
+| 12/12/2026 22:25:48 | Em chạy `python src/run.py make-fault` từ production v2 để tạo bản hotfix. | Chưa phát hành |
+| 12/12/2026 22:33:33 | [GitHub Actions](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/actions/runs/48992115066/job/150688832211) chạy qua bước test nhưng dừng ở bước eval gate. Em giữ nguyên [PR #2](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/pull/2), không merge. | [Ảnh check đỏ](../../submission/evidence/cp5-pr-red.png) |
+| 12/12/2026 22:36:20 | Gate trả về `FAIL`. Hệ thống ghi `blocked` và giữ nhãn production ở v2. | [`rel-8fcc55a7ef`](../../release/audit_log.jsonl) |
+
+### Thay đổi trong hotfix
+
+Em chạy `python src/run.py diff --a release/bundles/v2.yaml --b release/bundles/v3-hotfix.yaml`. Trong bốn trường dùng để tính digest, chỉ có `model` đổi từ `logix-mini` sang `logix-pro`. Prompt, tham số và tool đều giữ nguyên. Digest của hotfix là `sha256:977f99771a7e258d`.
+
+Khi chạy `python src/run.py ci --candidate release/bundles/v3-hotfix.yaml` trên máy, em thấy score tăng từ 91,67% lên 98,33%. Tuy vậy, gate trả về `FAIL` với mã thoát `1` vì độ trễ p95 và chi phí mỗi ticket đều vượt giới hạn so với v2.
+
+### Vì sao hotfix bị chặn
+
+Để lưu [hotfix](../../release/bundles/v3-hotfix.yaml) trong bài nộp, em chạy lại `make-fault` trên nhánh `main` và dùng `cmp` kiểm tra file trùng từng byte với bản ở commit `093accb` của PR #2. Sau đó em chạy `python src/run.py release --candidate release/bundles/v3-hotfix.yaml`. Cả [baseline v2](../../submission/reports/rel-8fcc55a7ef-baseline.json) và [candidate v3](../../submission/reports/rel-8fcc55a7ef-candidate.json) đều được chấm đủ 20 ticket. [Report gate](../../submission/reports/rel-8fcc55a7ef-gate.json) ghi hai điều kiện không đạt.
+
+| Chỉ số | v2 | Hotfix | Tỉ lệ hotfix/v2 | Giới hạn |
+|---|---:|---:|---:|---:|
+| Độ trễ p95 mô phỏng | 1.103,6 ms | 1.939,6 ms | 1,7575 | ≤ 1,3 |
+| Chi phí mỗi ticket | 0,000076 USD | 0,001272 USD | 16,7368 | ≤ 2,0 |
+
+Em [lọc theo version `cand-977f9977`](../../submission/evidence/cp5-langfuse-filter-hotfix.png) trên Langfuse, rồi chọn hai ticket có đầu ra và số token giống nhau giữa v2 và v3. Em lấy độ trễ từ trường `latency_ms_simulated` trong metadata vì gate dùng thời gian mô phỏng của model.
+
+| Ticket và ảnh metadata | Trace ID và ảnh đầu ra của hotfix | Độ trễ v2 → v3 (ms) | Chi phí v2 → v3 (USD) |
+|---|---|---:|---:|
+| [T056, có gọi `lookup_order`](../../submission/evidence/cp5-trace-T056-metadata.png) | [`56b5c101290c04483f3164a66db97c77`](../../submission/evidence/cp5-trace-T056.png) | 1.103,6 → 1.939,6 | 0,00007635 → 0,0012725 |
+| [T004, không gọi tool](../../submission/evidence/cp5-trace-T004-metadata.png) | [`958c00817d309f62efea2fdb3c886ba0`](../../submission/evidence/cp5-trace-T004.png) | 935,8 → 1.775,4 | 0,0000774 → 0,00129 |
+
+T056 nằm ở vị trí thứ 19 khi em xếp 20 ticket theo độ trễ tăng dần, đúng vị trí p95 ở cả hai bản. Với cùng 265 token đầu vào và 61 token đầu ra, [cấu hình mô phỏng](../../src/lab/mock_llm.py) của `logix-pro` tăng thời gian cơ bản từ 350 lên 950 ms, cộng thêm 0,2 ms mỗi token vào và 3 ms mỗi token ra. Tổng phần tăng là `600 + 265 × 0,2 + 61 × 3 = 836 ms`, khớp với chênh lệch ở T056. T004 không gọi tool mà vẫn chậm thêm 839,6 ms. Chi phí cũng tăng vì giá mỗi triệu token vào và ra lần lượt đổi từ 0,15 và 0,60 USD lên 2,50 và 10 USD.
+
+Nếu chỉ dùng ngưỡng tuyệt đối của [policy](../../release/policy.yaml), em sẽ để lọt hotfix này. Cả 20/20 đầu ra đều là JSON hợp lệ, vượt mức 95%, và cả 9 lượt gọi tool đều thành công, nên tỉ lệ lỗi 0% thấp hơn mức 5%. Score còn tăng 6,67 điểm phần trăm. Chính hai phép so sánh độ trễ và chi phí với v2 đã phát hiện tác động của việc đổi model.
+
 - **Override:** reason, ticket. Override nên được kiểm soát thế nào:
 - **Rollback:** lệnh, thời gian thực hiện, vì sao nhanh hơn rollback code:
 - **Phòng ngừa:** bạn sẽ đổi gì trong policy/quy trình:
-- Link PR có check `eval-gate` đỏ:
 
 ## 7. Bonus (bỏ trống nếu không làm)
 
@@ -215,3 +244,4 @@ Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [�
 - Ở CP2, em dùng OpenAI Codex để gợi ý viết hàm digest và test.
 - Ở CP3, em dùng OpenAI Codex để gợi ý viết gate và test.
 - Ở CP4, em dùng OpenAI Codex để gợi ý code và test cùng các phương án prompt.
+- Ở CP5, em dùng OpenAI Codex hỗ trợ lý giải sự cố.
