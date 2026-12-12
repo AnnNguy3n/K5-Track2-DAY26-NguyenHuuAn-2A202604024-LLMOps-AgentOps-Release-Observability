@@ -83,10 +83,39 @@ Khi so đầu ra với [nhãn chuẩn](../../data/tickets.jsonl), em thấy `esc
 
 ## 4. CP3. Eval gate
 
-- Lần INCONCLUSIVE: lệnh, kết quả, lý do:
-- Lần thử với bundle `scratch/`: lệnh, kết quả, check nào hỏng/đạt:
-- INCONCLUSIVE khác FAIL thế nào, vì sao không được coi là PASS:
-- Vì sao `score_drop` so với baseline:
+Em dùng [report v1 của CP2](../../submission/reports/eval-v1-417e8368.json) làm baseline cho cả hai lần thử. Trong [hàm decide](../../src/lab/gate.py), em kiểm tra số mẫu, tỉ lệ đã chấm và các metric cần thiết của cả hai bên trước khi so chất lượng. Độ trễ p95 và chi phí mỗi ticket của baseline phải lớn hơn 0 vì đây là hai mẫu số khi tính tỉ lệ.
+
+### Lần 1. Chỉ chấm 10 ticket của v1
+
+```bash
+python src/run.py eval --bundle release/bundles/v1.yaml --limit 10 --out submission/reports/eval-v1-417e8368-limit10.json
+python src/run.py gate --baseline submission/reports/eval-v1-417e8368.json --candidate submission/reports/eval-v1-417e8368-limit10.json
+```
+
+Em dùng `--out` để giữ nguyên report 20 ticket ở CP2. [Report 10 ticket](../../submission/reports/eval-v1-417e8368-limit10.json) có score 80%, cao hơn mức 78,33% của baseline. Dù cả 10 ticket đều được chấm, [policy gate-v1](../../release/policy.yaml) yêu cầu ít nhất 15 mẫu. [Gate trả về INCONCLUSIVE](../../submission/evidence/cp3-gate-inconclusive.txt) với mã thoát `2`.
+
+Hai lần đánh giá dùng cùng một bundle. Chỉ cần lấy ít ticket hơn, score đã thay đổi. Nếu cho PASS dựa vào mức 80% thì em có thể nhầm ảnh hưởng của việc chọn mẫu với sự cải thiện của mô hình. Ở đây em cần chạy đủ mẫu trước khi kết luận.
+
+### Lần 2. Tăng temperature từ 0,2 lên 0,8
+
+Em sao chép v1 thành [v1-temp.yaml](../../scratch/v1-temp.yaml) và chỉ thay đổi `params.temperature`. Digest của bản thử là `sha256:a33ffb63ffb9a93f`.
+
+```bash
+python src/run.py eval --bundle scratch/v1-temp.yaml --out submission/reports/eval-v1-temp-a33ffb63.json
+python src/run.py gate --baseline submission/reports/eval-v1-417e8368.json --candidate submission/reports/eval-v1-temp-a33ffb63.json
+```
+
+[Bản thử](../../submission/reports/eval-v1-temp-a33ffb63.json) và v1 đều được chấm đủ 20 ticket trên bộ `ds-4a8a33571c`. [Gate trả về FAIL](../../submission/evidence/cp3-gate-scratch.txt) với mã thoát `1`. Lần này em có đủ dữ liệu để xác định chính xác điều kiện bị vi phạm.
+
+| Kiểm tra | Giá trị | Ngưỡng | Kết quả |
+|---|---:|---:|---|
+| `json_valid_rate` | 100% | ≥ 95% | Đạt |
+| `tool_error_rate` | 0% | ≤ 5% | Đạt |
+| `score_drop` | 5 điểm phần trăm | ≤ 2 điểm phần trăm | Không đạt |
+| `p95_latency_ratio` | 1,0026 | ≤ 1,3 | Đạt |
+| `cost_ratio` | 1,0000 | ≤ 2,0 | Đạt |
+
+Khi đối chiếu từng ticket, em thấy bản thử sai thêm `priority` ở T017, `escalate` ở T042 và `category` ở T056. Số trường đúng giảm từ 47/60 xuống 44/60, nên score giảm từ 78,33% xuống 73,33%. Cả hai ngưỡng tuyệt đối về JSON và lỗi tool đều đạt. Nhờ so `score_drop` với chính bản đang chạy, em phát hiện được ba lỗi phân loại mới này.
 
 ## 5. CP4. Candidate và phát hành
 
@@ -137,3 +166,4 @@ Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [�
 - Ở CP0, em dùng OpenAI Codex để rà soát repo, lập kế hoạch.
 - Ở CP1, em dùng OpenAI Codex để gợi ý code và xử lý lỗi giới hạn lượt gọi.
 - Ở CP2, em dùng OpenAI Codex để gợi ý viết hàm digest và test.
+- Ở CP3, em dùng OpenAI Codex để gợi ý viết gate và test.
