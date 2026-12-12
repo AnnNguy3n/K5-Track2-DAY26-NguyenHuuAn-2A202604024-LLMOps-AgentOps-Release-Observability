@@ -185,11 +185,14 @@ Cả hai bản đều gọi `lookup_order` và phân loại đơn trễ 7 ngày 
 
 ### Diễn biến
 
-| Thời điểm (GMT+7) | Sự kiện | Release ID |
+| Thời điểm (GMT+7) | Sự kiện | Mã hoặc bằng chứng |
 |---|---|---|
 | 12/12/2026 22:25:48 | Em chạy `python src/run.py make-fault` từ production v2 để tạo bản hotfix. | Chưa phát hành |
 | 12/12/2026 22:33:33 | [GitHub Actions](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/actions/runs/48992115066/job/150688832211) chạy qua bước test nhưng dừng ở bước eval gate. Em giữ nguyên [PR #2](https://github.com/AnnNguy3n/K5-Track2-DAY26-NguyenHuuAn-2A202604024-LLMOps-AgentOps-Release-Observability/pull/2), không merge. | [Ảnh check đỏ](../../submission/evidence/cp5-pr-red.png) |
 | 12/12/2026 22:36:20 | Gate trả về `FAIL`. Hệ thống ghi `blocked` và giữ nhãn production ở v2. | [`rel-8fcc55a7ef`](../../release/audit_log.jsonl) |
+| 12/12/2026 22:42:58 | Gate vẫn trả về `FAIL`. Em dùng override cho `INC-2605`, hệ thống ghi `override-promoted` và chuyển production sang v3. | [`rel-ba25f824db`](../../submission/reports/rel-ba25f824db-gate.json) |
+| 12/12/2026 22:43:01 | Lượt eval production ghi nhận p95 và chi phí mỗi ticket đều vượt ngưỡng. | [`eval-main-2f2505ad`](../../submission/reports/eval-v3-hotfix-977f9977-production.json) |
+| 12/12/2026 22:43:14 | Em đưa production về v2. Audit ghi `rolled-back` cho cùng ticket. | [`rel-4d3a292c04`](../../submission/evidence/cp5-rollback.txt) |
 
 ### Thay đổi trong hotfix
 
@@ -217,9 +220,31 @@ T056 nằm ở vị trí thứ 19 khi em xếp 20 ticket theo độ trễ tăng 
 
 Nếu chỉ dùng ngưỡng tuyệt đối của [policy](../../release/policy.yaml), em sẽ để lọt hotfix này. Cả 20/20 đầu ra đều là JSON hợp lệ, vượt mức 95%, và cả 9 lượt gọi tool đều thành công, nên tỉ lệ lỗi 0% thấp hơn mức 5%. Score còn tăng 6,67 điểm phần trăm. Chính hai phép so sánh độ trễ và chi phí với v2 đã phát hiện tác động của việc đổi model.
 
-- **Override:** reason, ticket. Override nên được kiểm soát thế nào:
-- **Rollback:** lệnh, thời gian thực hiện, vì sao nhanh hơn rollback code:
-- **Phòng ngừa:** bạn sẽ đổi gì trong policy/quy trình:
+### Tác động sau khi override
+
+Trong tình huống Sales cần phát hành gấp, em dùng `--override emergency-promotion-v1` với ticket `INC-2605`. Em ghi rõ trong audit là tạm chấp nhận độ trễ và chi phí cao để kiểm tra v3 trên 20 ticket, rồi quay về v2 nếu vượt ngưỡng. Khi so lại [baseline](../../submission/reports/rel-ba25f824db-baseline.json) và [candidate](../../submission/reports/rel-ba25f824db-candidate.json), hai chỉ số vẫn vượt giới hạn như lần bị chặn.
+
+Em chạy `python src/run.py eval --label production --out submission/reports/eval-v3-hotfix-977f9977-production.json` và đối chiếu đủ 20 trace trên Langfuse. Với T056, [trace `21eed5682a1ab5b25da1d061858a0e7b`](../../submission/evidence/cp5-production-T056-metadata.png) ghi version `v3-977f9977`, run `eval-main-2f2505ad` và độ trễ 1.939,6 ms. Như vậy, độ trễ cao ở lần thử candidate vẫn xuất hiện khi chạy qua nhãn production.
+
+So với [production v2](../../submission/reports/eval-v2-4ea9d76f-production.json) trên cùng bộ ticket, p95 tăng 836 ms. Cộng trường `cost_usd` của từng ticket, em thấy tổng chi phí mô phỏng tăng từ 0,0015264 USD lên 0,02544 USD. Gate tính tỉ lệ 16,7368 từ chi phí trung bình mỗi ticket đã làm tròn trong hai report.
+
+### Rollback
+
+Em dùng lại mã sự cố và chỉ định v2 đã có trong registry.
+
+```bash
+.venv/bin/python src/run.py rollback --to-version 2 --reason 'p95 gấp 1,76 lần và chi phí mỗi ticket gấp 16,74 lần v2, vượt ngưỡng 1,3 và 2,0.' --ticket INC-2605
+```
+
+Em dùng `time.perf_counter()` để đo từ lúc gọi lệnh đến khi tiến trình kết thúc. [Log rollback](../../submission/evidence/cp5-rollback.txt) ghi **0,964460 giây** trên máy em, gồm cả lúc khởi động CLI và cập nhật nhãn trên Langfuse. Khoảng 16 giây giữa hai dòng audit còn gồm thời gian chạy eval và kiểm tra trace.
+
+[Lịch sử nhãn](../../release/registry.json) ghi hai lần chuyển từ v2 sang v3 rồi về v2. Em kiểm tra lại bằng `python src/run.py status` và đọc nhãn production trên Langfuse. Cả hai đều trỏ tới v2, digest `sha256:4ea9d76f7d0b4d18`. Cách này nhanh vì bundle v2 vẫn còn nguyên trong registry. [Hàm rollback](../../src/lab/release.py) chỉ cần đổi nhãn và ghi audit, bỏ qua bước chạy lại eval, build và triển khai lại ứng dụng.
+
+### Kiểm soát override và phòng ngừa
+
+Hiện tại, code kiểm tra tên override có trong policy và yêu cầu lý do cùng mã ticket khác rỗng. Một người vẫn có thể tự điền cả hai. Em đề xuất yêu cầu người trực vận hành duyệt trên ticket, ghi rõ digest được phép lên, thời hạn và phiên bản sẽ quay về. Với sự cố này, em sẽ giới hạn ở một lượt thử 20 ticket và tự động đưa nhãn về v2 nếu p95 vượt 1,3 lần hoặc chi phí mỗi ticket vượt 2 lần v2.
+
+Khi PR đổi `model`, em sẽ đưa giá token và kết quả so sánh p95, chi phí với production vào phần review cùng với score. Nếu chỉ nhìn mức tăng từ 91,67% lên 98,33%, người duyệt dễ bỏ qua chi phí của việc đổi sang `logix-pro`.
 
 ## 7. Bonus (bỏ trống nếu không làm)
 
@@ -244,4 +269,4 @@ Em đặt `GEMINI_MODEL=gemini-3.5-flash` theo cấu hình của bài. Trong [�
 - Ở CP2, em dùng OpenAI Codex để gợi ý viết hàm digest và test.
 - Ở CP3, em dùng OpenAI Codex để gợi ý viết gate và test.
 - Ở CP4, em dùng OpenAI Codex để gợi ý code và test cùng các phương án prompt.
-- Ở CP5, em dùng OpenAI Codex hỗ trợ lý giải sự cố.
+- Ở CP5, em dùng OpenAI Codex để hỏi về sự cố.

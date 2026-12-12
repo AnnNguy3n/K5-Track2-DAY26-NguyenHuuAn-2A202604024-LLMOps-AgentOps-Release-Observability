@@ -1,0 +1,6 @@
+.venv/bin/python src/run.py rollback --to-version 2 --reason 'p95 gấp 1,76 lần và chi phí mỗi ticket gấp 16,74 lần v2, vượt ngưỡng 1,3 và 2,0.' --ticket INC-2605
+Start UTC: 2026-12-12T15:43:13.921476+00:00
+Đã rollback: production -> v2 (release rel-4d3a292c04)
+End UTC: 2026-12-12T15:43:14.886020+00:00
+Elapsed (time.perf_counter): 0.964460 s
+Exit code: 0
